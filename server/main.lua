@@ -225,8 +225,7 @@ local function handle(src,action,d,limit)
     return 'DENIED'
 end
 
-RegisterNetEvent('ewe:admin:request',function(action,d)
-    local src = source
+function AdminActions.request(src,action,d)
     if type(d) ~= 'table' or type(action) ~= 'string' then return end
     local limit = limits[src] or {}
     limits[src] = limit
@@ -264,6 +263,10 @@ RegisterNetEvent('ewe:admin:request',function(action,d)
         print(('EWE account %d requested %s %s'):format(core:GetAccountId(src),kind,kind == 'vehicle' and d.model or d.mode))
     end
     TriggerClientEvent('ewe:admin:reply',src,kind,data)
+end
+
+RegisterNetEvent('ewe:admin:request',function(action,d)
+    AdminActions.request(source,action,d)
 end)
 
 -- Only replace the server-recorded vehicle after the new one has streamed in.

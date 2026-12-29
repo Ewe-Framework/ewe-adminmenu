@@ -11,7 +11,7 @@ end
 local function roleTitle(roster,role)
     return roster.roles and roster.roles[role] and roster.roles[role].title or t[role:upper()] or role
 end
-local function access(state,input)
+local function access(state)
     local player,roster=state.target,state.roster
     local roles=sortedKeys(roster.roles)
     local options={}
@@ -19,17 +19,17 @@ local function access(state,input)
     local fields={{label=t.ROLE,value=player.role,options=options}}
     local keys=roster.managePermissions and sortedKeys(state.registry) or {}
     for _,key in ipairs(keys) do
-        local choices={}
+        local defaults={}
         for _,role in ipairs(roles) do
-            local default=roster.roles[role].defaults[key] and t.ALLOW or t.DENY
-            choices[role]={{value='inherit',label=t.INHERIT..' ('..default..')'},
-                {value='true',label=t.ALLOW},{value='false',label=t.DENY}}
+            defaults[role]=roster.roles[role].defaults[key]==true
         end
         local value=player.overrides[key]
-        fields[#fields+1]={label=t[state.registry[key]],value=value==nil and 'inherit' or tostring(value),
-            options=choices[player.role],optionsByValue=choices,dependsOn=1}
+        fields[#fields+1]={label=t[state.registry[key]] or key,value=value==nil and 'inherit' or tostring(value),
+            defaults=defaults}
     end
-    local v=input('ACCESS',fields,'SAVE',player.name)
+    local v=Admin.Dialog({title=t.ACCESS,message=player.name,fields=fields,confirm=t.SAVE,cancel=t.CANCEL,
+        permissionEditor={search=t.SEARCH_PERMISSIONS,empty=t.NO_PERMISSIONS_FOUND,
+            inherit=t.INHERIT,allow=t.ALLOW,deny=t.DENY}})
     if not v or state.target~=player then return end
     local overrides={}
     for i,key in ipairs(keys) do
@@ -151,6 +151,6 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
         if v[2]=='custom' then push('BAN_PLAYER',{reason=v[1],minutes=math.min(60,state.maxMinutes)})
         else request('ban',{reason=v[1],minutes=tonumber(v[2])}) end
     end) end
-    if player.editable then add('ACCESS',function() access(state,input) end) end
+    if player.editable then add('ACCESS',function() access(state) end) end
     if #page.items==0 then note(t.NO_ACTIONS) end
 end

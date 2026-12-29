@@ -153,6 +153,10 @@ RegisterNetEvent('ewe:admin:reply',function(kind,data)
         return Admin.Notify('PLATE_CHANGED','success')
     elseif kind == 'deleted' then
         return Admin.Notify('DELETED','success')
+    elseif kind == 'resolveVehicle' then
+        local vehicleType=Admin.VehicleType(data.model)
+        if not vehicleType then return Admin.Notify('INVALID_MODEL') end
+        TriggerServerEvent('ewe:admin:request','vehicle',{model=data.model,kind=vehicleType,enter=Config.EnterVehicle})
     elseif kind == 'repair' then
         close()
         return Admin.Repair(data.net)

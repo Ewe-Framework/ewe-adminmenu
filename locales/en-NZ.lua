@@ -3,6 +3,12 @@ Locales = Locales or {}
 
 -- English (New Zealand). Keep names inside {braces} unchanged.
 Locales['en-NZ'] = {
+    ['CMD_TP'] = 'Teleport to X, Y and Z coordinates',
+    ['CMD_CAR'] = 'Spawn a vehicle by model code',
+    ['CMD_MODEL'] = 'Vehicle model code, e.g. sultan',
+    ['CMD_REVIVE'] = 'Heal or revive yourself or another player',
+    ['CMD_TARGET'] = 'Optional server ID. Leave blank for yourself.',
+    ['CMD_USAGE'] = 'Usage: %s',
     ['MANAGE_INVENTORY'] = 'Manage inventory',
 
     -- Navigation
@@ -21,6 +27,8 @@ Locales['en-NZ'] = {
     ['ON'] = 'Enabled',
     ['OFF'] = 'Disabled',
     ['ACCESS'] = 'Roles and permissions',
+    ['SEARCH_PERMISSIONS'] = 'Search permissions',
+    ['NO_PERMISSIONS_FOUND'] = 'No matching permissions',
     ['LOADING'] = 'Loading players...',
 
     -- Movement and moderation

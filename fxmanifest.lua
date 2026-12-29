@@ -29,9 +29,11 @@ client_scripts {
 }
 
 server_scripts {
+    'locales/*.lua',
     'server/actions.lua',
     'server/world.lua',
-    'server/main.lua'
+    'server/main.lua',
+    'server/commands.lua'
 }
 
 dependencies {
