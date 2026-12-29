@@ -17,10 +17,11 @@ function AdminActions.canList(p)
 end
 
 local function stop(src)
-    if not watching[src] then return end
+    local target=watching[src]
+    if not target then return end
     watching[src]=nil
     TriggerClientEvent('ewe:admin:stopWatching',src)
-    core:TrackSpectator(src,false)
+    if target.id~=src then core:TrackSpectator(src,false) end
 end
 RegisterNetEvent('ewe:admin:endModifications',function() editing[source]=nil end)
 RegisterNetEvent('ewe:admin:stopWatching',function() stop(source) end)
@@ -36,7 +37,7 @@ AddEventHandler('onResourceStop',function(name)
 end)
 
 local function eligible(src,id,account)
-    return type(id)=='number' and id~=src and account and core:GetAccountId(id)==account
+    return type(id)=='number' and account and core:GetAccountId(id)==account
         and core:GetCharacter(id) and (core:GetRole(id)~='owner' or core:GetRole(src)=='owner')
 end
 
@@ -93,7 +94,7 @@ function AdminActions.handle(src,key,d)
         if ped==0 or watching[id] then return 'STALE' end
         local pos=GetEntityCoords(ped)
         watching[src]={id=id,account=d.account}
-        core:TrackSpectator(src,true)
+        if src~=id then core:TrackSpectator(src,true) end
         return 'spectate',{id=id,x=pos.x,y=pos.y,z=pos.z}
     elseif key=='warnings' or key=='bans' then
         local page=d.page or 0

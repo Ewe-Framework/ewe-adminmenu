@@ -40,6 +40,7 @@ Locales['en-NZ'] = {
     ['FREEZE'] = 'Freeze player',
     ['UNFREEZE'] = 'Unfreeze player',
     ['FROZEN'] = 'You have been frozen by staff.',
+    ['SELF_FROZEN'] = 'You froze yourself. Use the admin menu key again to unfreeze.',
     ['RELEASED'] = 'You have been unfrozen.',
     ['STALE'] = 'Player unavailable. Refresh the player list.',
     ['DELETE_VEHICLE'] = 'Delete vehicle',

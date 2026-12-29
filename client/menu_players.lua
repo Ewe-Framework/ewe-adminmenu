@@ -58,7 +58,7 @@ local function list(state,add,push,input,note)
             local info=player.self and t.YOU or player.joining and t.JOINING or player.frozen and t.FREEZE..' / '..t.ON
                 or player.role and roleTitle(roster,player.role) or ''
             local allowed=player.canAct or player.canBan or player.canTeleport or player.canFreeze or player.editable
-                or (state.permissions.ManageInventory and not player.joining and GetResourceState('ewe-inventory')=='started')
+                or (state.permissions.ManageInventory and player.canManageInventory and GetResourceState('ewe-inventory')=='started')
             add('PLAYER',function() state.target=player push('PLAYER') end,not not allowed,info,label).disabled=not allowed
         end
     end
@@ -109,7 +109,7 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
     end
     page.title=player.name
     page.subtitle=t.ACCOUNT:gsub('{id}',tostring(player.account))
-    if p.ManageInventory and not player.joining and GetResourceState('ewe-inventory')=='started' then
+    if p.ManageInventory and player.canManageInventory and GetResourceState('ewe-inventory')=='started' then
         add('MANAGE_INVENTORY',function()
             Admin.Close()
             TriggerServerEvent('ewe-inventory:admin',player.id,player.account)

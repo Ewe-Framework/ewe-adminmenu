@@ -70,14 +70,14 @@ end
 
 local frozen, flying = {}, {}
 
--- Only another owner can act on an owner. Access changes stay in core.
-local function canTarget(src,target,targetRole)
-    return src ~= target and (targetRole ~= 'owner' or core:GetRole(src) == 'owner')
+-- Owner accounts remain protected from non-owners, including during self-service.
+local function canTarget(src,targetRole)
+    return targetRole ~= 'owner' or core:GetRole(src) == 'owner'
 end
 
 local function canFreeze(src,target)
     return core:HasPermission(src,'FreezePlayer') and core:GetCharacter(target)
-        and canTarget(src,target,core:GetRole(target))
+        and canTarget(src,core:GetRole(target))
 end
 
 local function roster(src)
@@ -101,7 +101,8 @@ local function roster(src)
                 player.editable,player.overrides = true,entry.overrides
             end
             if permissions.ManageRoles then player.role = role end
-            if canTarget(src,target,role) then
+            if canTarget(src,role) then
+                player.canManageInventory=permissions.ManageInventory
                 player.canAct=permissions.WarnPlayer or permissions.KickPlayer or permissions.KillPlayer
                     or permissions.HealPlayer or permissions.SpectatePlayer
                 player.canBan=permissions.BanPlayer and role~='owner'
@@ -120,7 +121,7 @@ local function teleportPlayer(src,d)
     if not core:HasPermission(src,'TeleportPlayer') then return 'DENIED' end
     local target = d.id
     if type(target) ~= 'number' or not core:GetCharacter(target)
-        or not d.account or core:GetAccountId(target) ~= d.account or not canTarget(src,target,core:GetRole(target))
+        or not d.account or core:GetAccountId(target) ~= d.account or not canTarget(src,core:GetRole(target))
         or (d.mode ~= 'go' and d.mode ~= 'bring') then return 'STALE' end
     if GetPlayerRoutingBucket(src) ~= GetPlayerRoutingBucket(target) then return 'PLAYER_INSTANCE' end
 
@@ -148,7 +149,7 @@ end
 local function setFrozen(target,actor)
     frozen[target] = actor
     flying[target] = nil
-    core:FreezePlayer(target,actor ~= nil)
+    core:FreezePlayer(target,actor ~= nil,actor==target)
 end
 
 -- Release temporary actions if the staff member leaves or loses access.
@@ -168,7 +169,9 @@ CreateThread(function()
 end)
 
 local function handle(src,action,d,limit)
-    if frozen[src] then return 'FROZEN' end
+    if frozen[src] and not (frozen[src]==src and action=='freeze' and d.id==src and d.enabled==false) then
+        return 'FROZEN'
+    end
     local kind,data=AdminActions.handle(src,action,d)
     if kind then return kind,data end
     if action == 'open' then
@@ -237,6 +240,10 @@ RegisterNetEvent('ewe:admin:request',function(action,d)
     if not core:GetCharacter(src) then return end
     limit.busy = true
     local actor=core:GetAccountId(src)
+    -- The menu closes on freeze. Reopening it releases only a self-imposed freeze.
+    if action=='open' and frozen[src]==src then
+        action,d='freeze',{id=src,account=actor,enabled=false}
+    end
     local ok,kind,data = pcall(handle,src,action,d,limit)
     limit.busy = false
     if ok and kind and kind:match('^[a-z]') and action~='open' and action~='players'

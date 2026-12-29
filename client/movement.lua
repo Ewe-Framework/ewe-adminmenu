@@ -7,12 +7,12 @@ function Admin.ControlledEntity()
     end
 end
 
-AddEventHandler('ewe:player:frozen',function(enabled)
+AddEventHandler('ewe:player:frozen',function(enabled,selfFreeze)
     Admin.frozen=enabled
     if enabled then
         Admin.Close()
         Admin.StopFlight()
         Admin.StopSpectate()
     end
-    Admin.Notify(enabled and 'FROZEN' or 'RELEASED','info')
+    Admin.Notify(enabled and (selfFreeze and 'SELF_FROZEN' or 'FROZEN') or 'RELEASED','info')
 end)
