@@ -70,15 +70,18 @@ end
 
 local frozen, flying = {}, {}
 
--- Owner accounts remain protected from non-owners, including during self-service.
-local function canTarget(src,targetRole)
-    return targetRole ~= 'owner' or core:GetRole(src) == 'owner'
+local function canFreeze(src,target)
+    return core:GetCharacter(target) and core:CanManagePlayer(src,target,'FreezePlayer')
 end
 
-local function canFreeze(src,target)
-    return core:HasPermission(src,'FreezePlayer') and core:GetCharacter(target)
-        and canTarget(src,core:GetRole(target))
-end
+AddEventHandler('ewe:accessChanged',function(actor,target)
+    for _,id in ipairs(GetPlayers()) do
+        local src = tonumber(id)
+        if src ~= actor and src ~= target and AdminActions.canList(core:GetPermissions(src)) then
+            TriggerClientEvent('ewe:admin:rosterChanged',src,target)
+        end
+    end
+end)
 
 local function roster(src)
     -- Role management returns only editable accounts. Build the online list independently.
@@ -95,21 +98,16 @@ local function roster(src)
         local self = target == src
         local player = {id=target,name=GetPlayerName(target) or id,account=account,self=self,joining=not ready}
         if ready then
-            local role = core:GetRole(target)
             local entry = editable[target]
             if entry and entry.account == account then
                 player.editable,player.overrides = true,entry.overrides
+                player.canRole,player.canPerm,player.current = entry.canRole,entry.canPerm,entry.current
             end
-            if permissions.ManageRoles then player.role = role end
-            if canTarget(src,role) then
-                player.canManageInventory=permissions.ManageInventory
-                player.canAct=permissions.WarnPlayer or permissions.KickPlayer or permissions.KillPlayer
-                    or permissions.HealPlayer or permissions.SpectatePlayer
-                player.canBan=permissions.BanPlayer and role~='owner'
-                player.canFreeze = permissions.FreezePlayer
-                player.canTeleport = permissions.TeleportPlayer
-                player.frozen = frozen[target] ~= nil
+            if permissions.ManageRoles then
+                player.role,player.title = core:GetRole(target),core:GetRoleTitle(target)
             end
+            player.actions = core:GetTargetPermissions(src,target)
+            player.frozen = frozen[target] ~= nil
         end
         result.players[#result.players+1] = player
     end
@@ -121,7 +119,7 @@ local function teleportPlayer(src,d)
     if not core:HasPermission(src,'TeleportPlayer') then return 'DENIED' end
     local target = d.id
     if type(target) ~= 'number' or not core:GetCharacter(target)
-        or not d.account or core:GetAccountId(target) ~= d.account or not canTarget(src,core:GetRole(target))
+        or not d.account or core:GetAccountId(target) ~= d.account or not core:CanManagePlayer(src,target,'TeleportPlayer')
         or (d.mode ~= 'go' and d.mode ~= 'bring') then return 'STALE' end
     if GetPlayerRoutingBucket(src) ~= GetPlayerRoutingBucket(target) then return 'PLAYER_INSTANCE' end
 

@@ -140,6 +140,14 @@ function Admin.ClearMenu()
     state,stack=nil,nil
 end
 
+RegisterNetEvent('ewe:admin:rosterChanged',function(target)
+    if source ~= 65535 or not stack or not stack[2] or stack[2].key ~= 'PLAYERS' then return end
+    if #stack > 2 and state.target and state.target.id == target and not Admin.browsing then
+        return Admin.Close()
+    end
+    send('players')
+end)
+
 function Admin.Update(kind,data)
     if kind=='open' then
         state,stack=data,{}
@@ -169,7 +177,7 @@ function Admin.Update(kind,data)
             local target=state.target
             state.target=nil
             for _,player in ipairs(data.players) do
-                if player.id==target.id and player.account==target.account then state.target=player break end
+                if not player.joining and player.id==target.id and player.account==target.account then state.target=player break end
             end
             while #stack>(state.target and 3 or 2) do table.remove(stack) end
         end

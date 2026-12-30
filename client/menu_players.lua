@@ -13,15 +13,25 @@ local function roleTitle(roster,role)
 end
 local function access(state)
     local player,roster=state.target,state.roster
-    local roles=sortedKeys(roster.roles)
+    local definitions={[player.role]=player.current}
+    if player.canRole then
+        for name,entry in pairs(roster.roles) do definitions[name]=entry end
+    end
+    local roles=sortedKeys(definitions)
     local options={}
-    for i,role in ipairs(roles) do options[i]={value=role,label=roleTitle(roster,role)} end
+    for i,role in ipairs(roles) do options[i]={value=role,label=definitions[role].title or roleTitle(roster,role)} end
     local fields={{label=t.ROLE,value=player.role,options=options}}
-    local keys=roster.managePermissions and sortedKeys(state.registry) or {}
+    local visible={}
+    if player.canPerm then
+        for key in pairs(state.registry) do
+            if state.permissions[key] then visible[key]=true end
+        end
+    end
+    local keys=sortedKeys(visible)
     for _,key in ipairs(keys) do
         local defaults={}
         for _,role in ipairs(roles) do
-            defaults[role]=roster.roles[role].defaults[key]==true
+            defaults[role]=definitions[role].defaults[key]==true
         end
         local value=player.overrides[key]
         fields[#fields+1]={label=t[state.registry[key]] or key,value=value==nil and 'inherit' or tostring(value),
@@ -56,9 +66,11 @@ local function list(state,add,push,input,note)
         if (label..' #'..(player.account or '')):lower():find(state.query:lower(),1,true) then
             found=true
             local info=player.self and t.YOU or player.joining and t.JOINING or player.frozen and t.FREEZE..' / '..t.ON
-                or player.role and roleTitle(roster,player.role) or ''
-            local allowed=player.canAct or player.canBan or player.canTeleport or player.canFreeze or player.editable
-                or (state.permissions.ManageInventory and player.canManageInventory and GetResourceState('ewe-inventory')=='started')
+                or player.title or player.role and roleTitle(roster,player.role) or ''
+            local actions=player.actions or {}
+            local allowed=player.editable or actions.WarnPlayer or actions.KickPlayer or actions.KillPlayer
+                or actions.HealPlayer or actions.SpectatePlayer or actions.BanPlayer or actions.TeleportPlayer
+                or actions.FreezePlayer or (actions.ManageInventory and GetResourceState('ewe-inventory')=='started')
             add('PLAYER',function() state.target=player push('PLAYER') end,not not allowed,info,label).disabled=not allowed
         end
     end
@@ -88,7 +100,7 @@ local function records(state,bans,add,input,note,request)
 end
 
 function Admin.PlayerMenu(state,frame,page,add,push,input)
-    local key,p,player=frame.key,state.permissions,state.target
+    local key,player=frame.key,state.target
     local function note(label) page.items[#page.items+1]={type='text',label=label} end
     local function request(action,data)
         if player~=state.target then return end
@@ -107,38 +119,37 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
         add('BAN_PLAYER',function() request('ban',{minutes=draft.minutes,reason=draft.reason}) end).requiresValid=true
         return
     end
+    local p=player.actions
     page.title=player.name
     page.subtitle=t.ACCOUNT:gsub('{id}',tostring(player.account))
-    if p.ManageInventory and player.canManageInventory and GetResourceState('ewe-inventory')=='started' then
+    if p.ManageInventory and GetResourceState('ewe-inventory')=='started' then
         add('MANAGE_INVENTORY',function()
             Admin.Close()
             TriggerServerEvent('ewe-inventory:admin',player.id,player.account)
         end)
     end
-    if player.canTeleport then
+    if p.TeleportPlayer then
         add('GOTO',function() request('teleportPlayer',{mode='go'}) end)
         add('BRING',function() request('teleportPlayer',{mode='bring'}) end)
     end
-    if player.canFreeze then
+    if p.FreezePlayer then
         add(player.frozen and 'UNFREEZE' or 'FREEZE',function() request('freeze',{enabled=not player.frozen}) end)
     end
-    if player.canAct then
-        if p.HealPlayer then add('HEAL_PLAYER',function() request('heal') end) end
-        if p.SpectatePlayer then add('SPECTATE_PLAYER',function() request('spectate') end) end
-        if p.KillPlayer then add('KILL_PLAYER',function()
-            if input('KILL_PLAYER',{{source='confirm'}},nil,player.name..'?') then request('kill') end
-        end) end
-        local function moderate(id,action)
-            add(id,function()
-                local v=input(id,{reason()},nil,player.name)
-                if v then request(action,{reason=v[1]}) end
-            end)
-        end
-        if p.WarnPlayer then moderate('WARN_PLAYER','warn') end
-        if p.KickPlayer then moderate('KICK_PLAYER','kick') end
-        if p.WarnPlayer then add('WARNINGS',function() request('warnings') end,true) end
+    if p.HealPlayer then add('HEAL_PLAYER',function() request('heal') end) end
+    if p.SpectatePlayer then add('SPECTATE_PLAYER',function() request('spectate') end) end
+    if p.KillPlayer then add('KILL_PLAYER',function()
+        if input('KILL_PLAYER',{{source='confirm'}},nil,player.name..'?') then request('kill') end
+    end) end
+    local function moderate(id,action)
+        add(id,function()
+            local v=input(id,{reason()},nil,player.name)
+            if v then request(action,{reason=v[1]}) end
+        end)
     end
-    if player.canBan then add('BAN_PLAYER',function()
+    if p.WarnPlayer then moderate('WARN_PLAYER','warn') end
+    if p.KickPlayer then moderate('KICK_PLAYER','kick') end
+    if p.WarnPlayer then add('WARNINGS',function() request('warnings') end,true) end
+    if p.BanPlayer then add('BAN_PLAYER',function()
         local options={}
         for _,n in ipairs(state.durations) do
             local label=n==0 and t.PERMANENT or n%1440==0 and (n//1440)..' '..t.DAYS

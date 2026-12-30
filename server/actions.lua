@@ -36,16 +36,16 @@ AddEventHandler('onResourceStop',function(name)
     for src in pairs(gods) do core:SetGodmode(src,false) end
 end)
 
-local function eligible(src,id,account)
+local function eligible(src,id,account,key)
     return type(id)=='number' and account and core:GetAccountId(id)==account
-        and core:GetCharacter(id) and (core:GetRole(id)~='owner' or core:GetRole(src)=='owner')
+        and core:GetCharacter(id) and core:CanManagePlayer(src,id,key)
 end
 
 CreateThread(function()
     while true do
         Wait(1000)
         for src,t in pairs(watching) do
-            if not eligible(src,t.id,t.account) or not core:HasPermission(src,'SpectatePlayer')
+            if not eligible(src,t.id,t.account,'SpectatePlayer')
                 or GetPlayerRoutingBucket(src)~=GetPlayerRoutingBucket(t.id) then stop(src) end
         end
         for src in pairs(gods) do
@@ -80,12 +80,17 @@ local function changePlate(src,vehicle,d)
 end
 
 function AdminActions.handle(src,key,d)
-    if watching[src] then return 'DENIED' end
+    if watching[src] then
+        if key ~= 'open' then return 'DENIED' end
+        -- F10 is disabled while spectating locally. Clear a missed stop event
+        -- before the normal menu permission check.
+        stop(src)
+    end
     local perm=permissions[key]
     if not perm then return end
     if not core:HasPermission(src,perm) then return 'DENIED' end
     local id=d.id
-    if targeted[key] and not eligible(src,id,d.account) then return 'STALE' end
+    if targeted[key] and not eligible(src,id,d.account,perm) then return 'STALE' end
     local ok
     if key=='spectate' then
         if GetPlayerRoutingBucket(src)~=GetPlayerRoutingBucket(id) then return 'PLAYER_INSTANCE' end
