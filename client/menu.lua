@@ -8,7 +8,7 @@ local icons={TOOLS=57698,PLAYERS=57764,VEHICLES=57813,TELEPORT=57617,NOCLIP=5763
     SPECTATE_PLAYER=57530,WARN_PLAYER=57747,WARNINGS=57845,MODIFY_VEHICLE=57777,PERFORMANCE=57791,
     MAX_PERF=57780,WHEELS=57519,LIGHTS=57794,
     BODYWORK=57813,PAINT=57821,STOCK=57672,PREVIOUS=57416,NEXT=57417,
-    REFRESH_RECORDS=57669}
+    REFRESH_RECORDS=57669,KICKS=57845,BAN_HISTORY=57845,IDENTIFIERS=57759}
 
 local state,stack
 local function push(key,params)
@@ -181,10 +181,14 @@ function Admin.Update(kind,data)
             end
             while #stack>(state.target and 3 or 2) do table.remove(stack) end
         end
-    elseif (kind=='bans' and (key=='SERVER' or key=='BANS')) or
-        (kind=='warnings' and (key=='PLAYER' or key=='WARNINGS') and state.target.account==data.account) then
-        state.records=data
-        if key~=kind:upper() then return push(kind:upper()) end
+    elseif kind=='records' then
+        local view=data.view:upper()
+        if view=='BANS' then
+            if key~='SERVER' and key~=view then return end
+        elseif (key~='PLAYER' and key~=view) or not state.target
+            or state.target.id~=data.id or state.target.account~=data.account then return end
+        if key~=view then return push(view,data) end
+        stack[#stack].params=data
     else return end
     Admin.Render()
 end

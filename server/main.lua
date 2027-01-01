@@ -94,10 +94,13 @@ local function roster(src)
     for _,id in ipairs(GetPlayers()) do
         local target = tonumber(id)
         local account = core:GetAccountId(target)
-        local ready = account ~= nil and core:GetCharacter(target) ~= nil
+        local character = account and core:GetCharacter(target)
+        local ready = character ~= nil
         local self = target == src
-        local player = {id=target,name=GetPlayerName(target) or id,account=account,self=self,joining=not ready}
+        local player = {id=target,playerName=GetPlayerName(target) or id,account=account,self=self,joining=not ready}
         if ready then
+            player.name = character.identity.first..' '..character.identity.last
+            player.citizenId = character.citizenId
             local entry = editable[target]
             if entry and entry.account == account then
                 player.editable,player.overrides = true,entry.overrides
@@ -244,7 +247,7 @@ function AdminActions.request(src,action,d)
     local ok,kind,data = pcall(handle,src,action,d,limit)
     limit.busy = false
     if ok and kind and kind:match('^[a-z]') and action~='open' and action~='players'
-        and action~='warnings' and action~='bans' and action~='mods' then
+        and kind~='records' and action~='mods' then
         local details={}
         for _,key in ipairs({'model','net','plate','role','enabled','mode','minutes','banId','hour','minute','second','day','month','year','weather','seconds','reason','message','level','icon','key','value'}) do
             local v=d[key]

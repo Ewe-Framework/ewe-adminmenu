@@ -89,7 +89,7 @@ function Admin.Handle(kind,data,open)
     elseif kind=='copy' then exports['ewe-ui']:CopyText(position(),locale.COPIED)
     elseif kind=='mods' or kind=='modify' then
         if open or kind=='modify' then Admin.Modify(kind,data) end
-    elseif kind=='done' or kind=='warnings' or kind=='bans' then
+    elseif kind=='done' or kind=='records' then
         if kind=='done' then data.world=Admin.World() end
         if kind=='done' and data.action~='announce' then Admin.Notify('DONE','success') end
         if open then Admin.Update(kind,data) end

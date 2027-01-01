@@ -23,7 +23,7 @@ function Admin.Modify(kind,d)
     local v=GetVehiclePedIsIn(ped,false)
     if v==0 or VehToNet(v)~=d.net or GetPedInVehicleSeat(v,-1)~=ped or not NetworkHasControlOfEntity(v) then
         Admin.Close()
-        return Admin.Notify('NEED_DRIVER')
+        return Admin.Notify('MODIFY_DRIVER')
     end
     if kind=='mods' then
         local s={vehicle=v,net=d.net}

@@ -51,7 +51,7 @@ end
 local function list(state,add,push,input,note)
     local roster=state.roster
     add('SEARCH',function()
-        local v=input('PLAYERS',{{label=t.SEARCH,value=state.query,maxLength=64}})
+        local v=input('PLAYERS',{{label=t.SEARCH,value=state.query,maxLength=81}})
         if v then
             state.query=v[1]:match('^%s*(.-)%s*$')
             Admin.Render()
@@ -61,14 +61,17 @@ local function list(state,add,push,input,note)
     add('REFRESH',function() send('players') end)
     if not roster then return note(t.LOADING) end
     local found=false
+    local query=state.query:lower()
     for _,player in ipairs(roster.players) do
-        local label='#'..player.id..'  '..player.name
-        if (label..' #'..(player.account or '')):lower():find(state.query:lower(),1,true) then
+        local label='['..player.id..'] '..(player.name or player.playerName)
+        if query=='' or label:lower():find(query,1,true)
+            or (player.citizenId and player.citizenId:lower():find(query,1,true))
+            or player.playerName:lower():find(query,1,true) then
             found=true
             local info=player.self and t.YOU or player.joining and t.JOINING or player.frozen and t.FREEZE..' / '..t.ON
                 or player.title or player.role and roleTitle(roster,player.role) or ''
             local actions=player.actions or {}
-            local allowed=player.editable or actions.WarnPlayer or actions.KickPlayer or actions.KillPlayer
+            local allowed=player.editable or actions.ViewIdentifiers or actions.WarnPlayer or actions.KickPlayer or actions.KillPlayer
                 or actions.HealPlayer or actions.SpectatePlayer or actions.BanPlayer or actions.TeleportPlayer
                 or actions.FreezePlayer or (actions.ManageInventory and GetResourceState('ewe-inventory')=='started')
             add('PLAYER',function() state.target=player push('PLAYER') end,not not allowed,info,label).disabled=not allowed
@@ -77,25 +80,46 @@ local function list(state,add,push,input,note)
     if not found then note(state.query~='' and t.EMPTY or t.NO_PLAYERS) end
 end
 
-local function records(state,bans,add,input,note,request)
-    local rows,n=state.records.rows,state.records.page
+local identifierNames={license='Rockstar licence',license2='Rockstar licence 2',steam='Steam',discord='Discord',
+    fivem='FiveM',xbl='Xbox Live',live='Microsoft Live'}
+
+local function records(frame,page,add,input,note,request)
+    local key,data=frame.key,frame.params
+    local rows,n=data.rows,data.page
+    if key=='IDENTIFIERS' then
+        if #rows==0 then note(t.NO_IDENTIFIERS) end
+        for _,value in ipairs(rows) do
+            local name=identifierNames[value:match('^([^:]+):')]
+            add('COPY',function() exports['ewe-ui']:CopyText(value,t.IDENTIFIER_COPIED) end,false,nil,name).description=value
+        end
+        return
+    end
     local function load(index)
-        if bans then send('bans',{page=index}) else request('warnings',{page=index}) end
+        if key=='BANS' then send('bans',{page=index}) else request(data.view,{page=index}) end
     end
     if n>0 then add('PREVIOUS',function() load(n-1) end) end
-    if #rows==0 then note(t.NO_RECORDS) end
+    if #rows==0 then note(t[key..'_EMPTY'] or t.NO_RECORDS) end
     for _,row in ipairs(rows) do
-        local title=t.ACCOUNT:gsub('{id}',tostring(row.account_id))..'  /  #'..row.id
-        local detail=title..'\n'..row.issued..' UTC  /  '..t.STAFF..' #'..row.issued_by..'\n'
-        if bans then
-            detail=detail..t.EXPIRY..' '..(row.expiry or t.PERMANENT)..'\n'..row.reason
+        local detail=row.issued..'\n'..t.ISSUED_BY:format(row.issued_by)
+        if row.status then
+            detail=detail..'\n'..t.EXPIRY..': '..(row.expiry or t.PERMANENT)
+            if row.revoked_at then
+                detail=detail..'\n'..t.REVOKED_BY:format(row.revoked_by)..' · '..row.revoked_at..'\n'..row.revoke_reason
+            end
+        end
+        if key=='BANS' then
+            local title=t.ACCOUNT:gsub('{id}',tostring(row.account_id))..'  /  #'..row.id
             add('BAN_PLAYER',function()
-                local v=input('UNBAN',{reason()},'UNBAN',detail)
+                local v=input('UNBAN',{reason()},'UNBAN',title..'\n'..detail..'\n'..row.reason)
                 if v then send('unban',{banId=row.id,reason=v[1]}) end
-            end,true,nil,title..' / '..row.reason)
-        else note(detail..row.reason) end
+            end,true,nil,title).description=row.reason..'\n'..detail
+        else
+            local title=t[key..'_ENTRY']:format(row.id)
+            if row.status then title=title..' · '..t[row.status] end
+            page.items[#page.items+1]={type='text',title=title,label=row.reason or t.NO_REASON,description=detail}
+        end
     end
-    if #rows==25 then add('NEXT',function() load(n+1) end) end
+    if data.more then add('NEXT',function() load(n+1) end) end
     add('REFRESH_RECORDS',function() load(n) end)
 end
 
@@ -109,7 +133,10 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
         send(action,data)
     end
     if key=='PLAYERS' then return list(state,add,push,input,note) end
-    if key=='BANS' or key=='WARNINGS' then return records(state,key=='BANS',add,input,note,request) end
+    if frame.params and frame.params.view then
+        if key~='BANS' then page.subtitle=player.name end
+        return records(frame,page,add,input,note,request)
+    end
     if key=='BAN_PLAYER' then
         local draft=frame.params
         note(player.name..' / '..draft.reason)
@@ -121,7 +148,11 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
     end
     local p=player.actions
     page.title=player.name
-    page.subtitle=t.ACCOUNT:gsub('{id}',tostring(player.account))
+    if player.citizenId then
+        page.subtitle=t.CITIZEN_ID..': '..player.citizenId
+        page.items[#page.items+1]={type='text',label=t.PLAYER_ID..': '..player.id,centerVertically=true}
+    end
+    if p.ViewIdentifiers then add('IDENTIFIERS',function() request('identifiers') end,true) end
     if p.ManageInventory and GetResourceState('ewe-inventory')=='started' then
         add('MANAGE_INVENTORY',function()
             Admin.Close()
@@ -148,7 +179,6 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
     end
     if p.WarnPlayer then moderate('WARN_PLAYER','warn') end
     if p.KickPlayer then moderate('KICK_PLAYER','kick') end
-    if p.WarnPlayer then add('WARNINGS',function() request('warnings') end,true) end
     if p.BanPlayer then add('BAN_PLAYER',function()
         local options={}
         for _,n in ipairs(state.durations) do
@@ -162,6 +192,9 @@ function Admin.PlayerMenu(state,frame,page,add,push,input)
         if v[2]=='custom' then push('BAN_PLAYER',{reason=v[1],minutes=math.min(60,state.maxMinutes)})
         else request('ban',{reason=v[1],minutes=tonumber(v[2])}) end
     end) end
+    if p.WarnPlayer then add('WARNINGS',function() request('warnings') end,true) end
+    if p.KickPlayer then add('KICKS',function() request('kicks') end,true) end
+    if p.BanPlayer then add('BAN_HISTORY',function() request('ban_history') end,true) end
     if player.editable then add('ACCESS',function() access(state) end) end
     if #page.items==0 then note(t.NO_ACTIONS) end
 end

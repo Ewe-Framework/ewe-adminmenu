@@ -1,5 +1,6 @@
 local core=exports['ewe-core']
 local permissions={
+    identifiers='ViewIdentifiers',kicks='KickPlayer',ban_history='BanPlayer',
     announce='Announcements',warn='WarnPlayer',warnings='WarnPlayer',kick='KickPlayer',
     ban='BanPlayer',bans='BanPlayer',unban='BanPlayer',heal='HealPlayer',healSelf='HealPlayer',
     kill='KillPlayer',spectate='SpectatePlayer',god='Godmode',coords='DisplayCoords',copy='DisplayCoords',
@@ -7,12 +8,14 @@ local permissions={
     freezeTime='ChangeTime',freezeDate='ChangeDate',freezeWeather='ChangeWeather',
     mods='ModifyVehicle',modify='ModifyVehicle',changePlate='ModifyVehicle'
 }
-local targeted={warn=true,warnings=true,kick=true,ban=true,heal=true,kill=true,spectate=true}
+local targeted={warn=true,warnings=true,kick=true,kicks=true,ban=true,ban_history=true,identifiers=true,
+    heal=true,kill=true,spectate=true}
+local identifierTypes={license=true,license2=true,fivem=true,steam=true,discord=true,xbl=true,live=true}
 local watching,gods,displays,editing={},{},{},{}
 AdminActions={}
 
 function AdminActions.canList(p)
-    return p.ManageRoles or p.ManageInventory or p.FreezePlayer or p.TeleportPlayer or p.BanPlayer or p.WarnPlayer
+    return p.ViewIdentifiers or p.ManageRoles or p.ManageInventory or p.FreezePlayer or p.TeleportPlayer or p.BanPlayer or p.WarnPlayer
         or p.HealPlayer or p.KillPlayer or p.KickPlayer or p.SpectatePlayer
 end
 
@@ -101,13 +104,24 @@ function AdminActions.handle(src,key,d)
         watching[src]={id=id,account=d.account}
         if src~=id then core:TrackSpectator(src,true) end
         return 'spectate',{id=id,x=pos.x,y=pos.y,z=pos.z}
-    elseif key=='warnings' or key=='bans' then
+    elseif key=='identifiers' then
+        local rows={}
+        for _,value in ipairs(GetPlayerIdentifiers(id)) do
+            local kind=value:match('^([^:]+):')
+            if identifierTypes[kind] then rows[#rows+1]=value end
+        end
+        table.sort(rows)
+        return 'records',{view=key,rows=rows,id=id,account=d.account}
+    elseif key=='warnings' or key=='kicks' or key=='ban_history' or key=='bans' then
         local page=d.page or 0
         if type(page)~='number' or not math.tointeger(page) or page<0 or page>=1000000 then return 'FAILED' end
-        local rows
-        if key=='warnings' then rows=core:GetPlayerWarnings(d.account,page)
-        else rows=core:GetPlayerBans(nil,page) end
-        return key,{rows=rows,page=page,account=key=='warnings' and d.account or nil}
+        local account=targeted[key] and d.account or nil
+        local rows,more
+        if key=='warnings' then rows,more=core:GetPlayerWarnings(account,page)
+        elseif key=='kicks' then rows,more=core:GetPlayerKicks(account,page)
+        else rows,more=core:GetPlayerBans(account,page) end
+        if account and not eligible(src,id,account,perm) then return 'STALE' end
+        return 'records',{view=key,rows=rows,more=more,page=page,id=id,account=account}
     elseif key=='heal' or key=='healSelf' then ok=core:HealPlayer(key=='heal' and id or src)
     elseif key=='kill' then ok=core:KillPlayer(id)
     elseif key=='warn' then ok=core:WarnPlayer(src,id,d.reason)
@@ -133,7 +147,9 @@ function AdminActions.handle(src,key,d)
     elseif perm=='ModifyVehicle' then
         local ped=GetPlayerPed(src)
         local vehicle=GetVehiclePedIsIn(ped,false)
-        if vehicle==0 or GetPedInVehicleSeat(vehicle,-1)~=ped then return 'NEED_DRIVER' end
+        if vehicle==0 or GetPedInVehicleSeat(vehicle,-1)~=ped then
+            return key=='changePlate' and 'PLATE_DRIVER' or 'MODIFY_DRIVER'
+        end
         local net=NetworkGetNetworkIdFromEntity(vehicle)
         if key=='mods' then
             editing[src]=vehicle
